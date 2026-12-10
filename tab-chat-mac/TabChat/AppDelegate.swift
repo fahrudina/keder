@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate {
 
     private var panel: ChatPanel!
     private var statusItem: NSStatusItem!
+    private var lastTab: [String: Any] = [:]
 
     func applicationDidFinishLaunching(_ note: Notification) {
         NSApp.setActivationPolicy(.accessory) // menu bar only, no Dock icon
@@ -30,7 +31,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate {
             button.action = #selector(statusClicked)
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
+        ScreenReader.onTargetChange = { [weak self] in self?.sendTab("activated") }
+        ScreenReader.startTracking()
+        // ponytail: polls the window title once a second while the panel is open; an AXObserver per app if this ever costs too much.
+        Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            if self?.panel.isVisible == true { self?.sendTab("updated") }
+        }
+        Hotkey.register { [weak self] in self?.captureShortcut() }
         showPanel()
+    }
+
+    /// ⌥⇧S: like sw.js, send { type: 'capture', tabId } to the panel. panel.js captureFor() does the rest:
+    /// region select, screenshot, then a fresh chat that sends right away. Opens the panel first if it's closed.
+    private func captureShortcut() {
+        guard let app = ScreenReader.target else { return }
+        if !panel.isVisible { showPanel() }
+        let send: () -> Void = { [weak self] in
+            self?.panel.webView.evaluateJavaScript("window.__tabChatEvent?.('message', { type: 'capture', tabId: \(app.processIdentifier) })")
+        }
+        // Just closed (×) = reloading: wait for panel.js to add its listener.
+        if panel.webView.isLoading { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: send) } else { send() }
+    }
+
+    /// Tells panel.js (chrome.tabs.onActivated / onUpdated) about the target app. "updated" only fires when the title changed.
+    private func sendTab(_ event: String) {
+        guard let app = ScreenReader.target else { return }
+        Bridge.axQueue.async {
+            let tab = Bridge.tab(for: app)
+            DispatchQueue.main.async { [weak self] in
+                guard let self, event == "activated" || (tab["title"] as? String) != (self.lastTab["title"] as? String) else { return }
+                self.lastTab = tab
+                guard let json = try? JSONSerialization.data(withJSONObject: tab), let arg = String(data: json, encoding: .utf8) else { return }
+                self.panel.webView.evaluateJavaScript("window.__tabChatEvent?.('\(event)', \(arg))")
+            }
+        }
     }
 
     // Left click toggles the panel, like the extension's toolbar icon. Right click shows Quit.
@@ -45,6 +79,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate {
             return
         }
         panel.isVisible ? hidePanel() : showPanel()
+    }
+
+    /// Opening the app again (Finder, Spotlight, `open`) while it runs shows the panel.
+    /// Without this, a second open did nothing, because the app has no Dock icon or window to bring forward.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showPanel()
+        return false
     }
 
     private func showPanel() {

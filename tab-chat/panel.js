@@ -217,18 +217,23 @@ function visibleText() {
   };
   walk(document.body);
 
-  // Whole-line filters, for text split across many elements (a timer's digits and units in separate spans):
-  // - timer lines: nothing left after removing timer words, time units, digits and separators
-  //   ("Time remaining: 0 h : 12 m : 30 s", "Sisa waktu 01:02", "1h 2m 3s", "Time remaining: h: m: s").
-  // - the tab title repeated as a heading on the page.
+  return out;
+}
+
+// Whole-line filters on the screen text, shared by the extension and the Mac app. They catch text that is
+// split across many elements (a timer's digits and units in separate spans):
+// - timer lines: nothing left after removing timer words, time units, digits and separators
+//   ("Time remaining: 0 h : 12 m : 30 s", "Sisa waktu 01:02", "1h 2m 3s", "Time remaining: h: m: s").
+// - the tab (or window) title repeated as a heading on the page.
+function cleanText(text, tabTitle = '') {
   const TIMER_PARTS = /\b(?:time|remaining|left|timer|countdown|sisa|waktu|h|hrs?|hours?|m|mins?|minutes?|s|secs?|seconds?|jam|menit|detik)\b|\d+|[\s:.,|\-–⏱⏰⌛⏳]/gi;
   const TIMER_HINT = /:|\b(?:time|timer|countdown|remaining|sisa waktu)\b|\d\s*(?:h|hrs?|hours?|m|mins?|minutes?|s|secs?|seconds?|jam|menit|detik)\b/i; // a bare number ("12") is an answer option, not a timer
   const isTimerLine = (l) => TIMER_HINT.test(l) && !l.replace(/\d+/g, ' ').replace(TIMER_PARTS, ''); // digits first: "1h" has no word boundary
   const norm = (t) => t.toLowerCase().replace(/\s+/g, ' ').trim();
-  const title = norm(document.title);
+  const title = norm(tabTitle);
   // Short lines only count if they're the whole title, so an option like "Yes" survives a "Yes or No Quiz" title.
   const isTitle = (l) => title && (norm(l) === title || (norm(l).length >= 8 && title.includes(norm(l))));
-  return out.split('\n').filter((l) => !isTimerLine(l) && !isTitle(l)).join('\n');
+  return text.split('\n').filter((l) => !isTimerLine(l) && !isTitle(l)).join('\n');
 }
 
 // In the floating window the panel is bound to the tab it was opened on (?tab=ID);
@@ -238,19 +243,16 @@ const targetTab = async () =>
   boundTabId ? chrome.tabs.get(boundTabId) : (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
 
 // { title, url, text } of what's on screen in the active tab. Throws on pages Chrome won't let us read.
+// The Mac app's chrome-shim.js answers the visibleText call with the front window's Accessibility text.
 async function grabScreen() {
   const tab = await targetTab();
   const results = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: visibleText });
-  const [{ result: meta }] = await chrome.scripting.executeScript({
-    target: { tabId: tab.id },
-    func: () => ({ title: document.title, url: location.href }),
-  });
   const text = results
     .sort((a, b) => a.frameId - b.frameId) // main frame first
     .map((r) => r.result)
     .filter(Boolean)
     .join('\n\n');
-  return { ...meta, text };
+  return { title: tab.title, url: tab.url, text: cleanText(text, tab.title) };
 }
 
 // reset=true starts a new conversation; false just refreshes what's on screen.
@@ -262,7 +264,7 @@ async function readTab(reset = true) {
     if (reset) { messages = []; showEmpty(); }
     return true;
   } catch (err) {
-    showError(`I can't read this tab. Chrome doesn't let extensions read chrome:// pages, the Web Store, or the new tab page. (${err.message})`);
+    showError(`${globalThis.TAB_CHAT_READ_ERROR ?? "I can't read this tab. Chrome doesn't let extensions read chrome:// pages, the Web Store, or the new tab page."} (${err.message})`);
     return false;
   }
 }

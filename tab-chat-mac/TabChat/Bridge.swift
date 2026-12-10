@@ -31,6 +31,30 @@ final class WebFiles: NSObject, WKURLSchemeHandler {
 /// Answers the calls made by chrome-shim.js.
 final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     static let name = "tabchat"
+    /// AX calls can block up to 1 s on a slow app, so they run here, one at a time, off the main thread.
+    static let axQueue = DispatchQueue(label: "tabchat.ax")
+    /// Keychain calls can wait on a password prompt (after a rebuild, macOS asks again), so they never run on
+    /// the main thread. Other storage calls don't queue behind them.
+    static let keychainQueue = DispatchQueue(label: "tabchat.keychain")
+
+    private func storage(keys: [String], reply: @escaping (Any?, String?) -> Void, _ work: @escaping () throws -> Any?) {
+        let run = {
+            let result = Result { try work() }
+            DispatchQueue.main.async {
+                switch result {
+                case .success(let value): reply(value, nil)
+                case .failure(let error): reply(nil, error.localizedDescription)
+                }
+            }
+        }
+        if keys.contains(Storage.secret) { Self.keychainQueue.async(execute: run) } else { run() }
+    }
+
+    /// The target app as a chrome.tabs Tab, so panel.js needs no changes. id = the app's process id.
+    static func tab(for app: NSRunningApplication) -> [String: Any] {
+        let pid = Int(app.processIdentifier)
+        return ["id": pid, "windowId": pid, "title": ScreenReader.title(of: app), "url": "", "active": true]
+    }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
@@ -40,13 +64,43 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         }
         switch op {
         case "storage.get":
-            replyHandler(Storage.get(msg["keys"] as? [String] ?? []), nil)
+            let keys = msg["keys"] as? [String] ?? []
+            storage(keys: keys, reply: replyHandler) { Storage.get(keys) }
         case "storage.set":
-            do { try Storage.set(msg["items"] as? [String: Any] ?? [:]); replyHandler(nil, nil) }
-            catch { replyHandler(nil, error.localizedDescription) }
+            let items = msg["items"] as? [String: Any] ?? [:]
+            storage(keys: Array(items.keys), reply: replyHandler) { try Storage.set(items); return nil }
         case "storage.remove":
-            do { try Storage.remove(msg["keys"] as? [String] ?? []); replyHandler(nil, nil) }
+            let keys = msg["keys"] as? [String] ?? []
+            storage(keys: keys, reply: replyHandler) { try Storage.remove(keys); return nil }
+        case "tabs.current":
+            guard let app = ScreenReader.target else { return replyHandler(NSNull(), nil) }
+            Self.axQueue.async {
+                let tab = Self.tab(for: app)
+                DispatchQueue.main.async { replyHandler(tab, nil) }
+            }
+        case "screen.read":
+            guard let app = ScreenReader.target else {
+                return replyHandler(nil, "No app to read. Click the window you want to ask about, then try again.")
+            }
+            Self.axQueue.async {
+                let result = Result { try ScreenReader.read(app) }
+                DispatchQueue.main.async {
+                    switch result {
+                    case .success(let text): replyHandler(text, nil)
+                    case .failure(let error): replyHandler(nil, error.localizedDescription)
+                    }
+                }
+            }
+        case "region.select":
+            do { try Capture.selectRegion { replyHandler($0 ?? NSNull(), nil) } }
             catch { replyHandler(nil, error.localizedDescription) }
+        case "capture":
+            Capture.capture(target: ScreenReader.target) { result in
+                switch result {
+                case .success(let url): replyHandler(url, nil)
+                case .failure(let error): replyHandler(nil, error.localizedDescription)
+                }
+            }
         case "clipboard.write":
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(msg["text"] as? String ?? "", forType: .string)
@@ -59,7 +113,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
 
 /// chrome.storage.local: the API key in the Keychain, everything else in UserDefaults.
 enum Storage {
-    private static let secret = "apiKey"
+    static let secret = "apiKey"
     private static let prefix = "storage."
     private static let defaults = UserDefaults.standard
 
@@ -88,14 +142,14 @@ enum Storage {
 }
 
 enum Keychain {
-    private static let query: [String: Any] = [
-        kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: Bundle.main.bundleIdentifier ?? "dev.keder.tabchat",
-        kSecAttrAccount as String: "apiKey",
-    ]
+    private static func query(_ account: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: SelfTest.enabled ? "dev.keder.tabchat.selftest" : "dev.keder.tabchat", // the self-check never sees your key
+         kSecAttrAccount as String: account]
+    }
 
-    static func read() -> String? {
-        var q = query
+    static func read(account: String = Storage.secret) -> String? {
+        var q = query(account)
         q[kSecReturnData as String] = true
         var item: CFTypeRef?
         guard SecItemCopyMatching(q as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return nil }
@@ -108,11 +162,11 @@ enum Keychain {
     }
 
     /// Empty string deletes the key.
-    static func write(_ value: String) throws {
-        let deleted = SecItemDelete(query as CFDictionary)
+    static func write(_ value: String, account: String = Storage.secret) throws {
+        let deleted = SecItemDelete(query(account) as CFDictionary)
         guard deleted == errSecSuccess || deleted == errSecItemNotFound else { throw Failed(status: deleted) }
         guard !value.isEmpty else { return }
-        var q = query
+        var q = query(account)
         q[kSecValueData as String] = Data(value.utf8)
         let status = SecItemAdd(q as CFDictionary, nil)
         guard status == errSecSuccess else { throw Failed(status: status) }
