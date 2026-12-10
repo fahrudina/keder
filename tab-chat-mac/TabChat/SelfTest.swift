@@ -47,6 +47,10 @@ enum SelfTest {
     out.crop = `${bmp.width}x${bmp.height}`;
     // Without Screen Recording permission both must fail with a clear message.
     out.capture = await chrome.tabs.captureVisibleTab().then((u) => `ok, ${u.slice(0, 23)}`, (e) => `error: ${e.message}`);
+    // Settings → Hide from screen sharing: the switch exists and saves; Swift checks the window after.
+    const hide = document.getElementById('hideShare');
+    out.hideSwitch = Boolean(hide);
+    if (hide) { hide.checked = true; hide.dispatchEvent(new Event('change')); await new Promise((r) => setTimeout(r, 300)); }
     out.jsErrors = window.__errors;
     return JSON.stringify(out);
     """
@@ -83,7 +87,10 @@ enum SelfTest {
     static func run(in webView: WKWebView) {
         print("{\"swiftLines\":\"\(checkLines())\",\"hotkey\":\(Hotkey.registered),\"keychain\":\"\(checkKeychain())\"}")
         let saved = NSPasteboard.general.string(forType: .string)
+        let hideKey = "storage.hideFromSharing", savedHide = UserDefaults.standard.object(forKey: hideKey)
         webView.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { result in
+            print("{\"hiddenFromSharing\":\(webView.window?.sharingType == NSWindow.SharingType.none)}")
+            UserDefaults.standard.set(savedHide, forKey: hideKey) // put your own setting back
             let clipboard = NSPasteboard.general.string(forType: .string)
             NSPasteboard.general.clearContents()
             if let saved { NSPasteboard.general.setString(saved, forType: .string) }

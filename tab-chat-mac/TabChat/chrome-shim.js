@@ -54,4 +54,17 @@
     configurable: true,
     value: { writeText: (text) => native({ op: 'clipboard.write', text: String(text) }) },
   });
+
+  // Mac-only setting, so it lives here and not in the shared panel.html. Saved as storage key
+  // hideFromSharing; AppDelegate applies it to the window as soon as it changes.
+  document.addEventListener('DOMContentLoaded', () => {
+    const actions = document.querySelector('#settingsPanel .actions');
+    if (!actions) return;
+    actions.insertAdjacentHTML('beforebegin', `
+      <label class="switch" style="margin-top:14px"><input type="checkbox" id="hideShare" role="switch"><span class="track" aria-hidden="true"></span>🙈 Hide from screen sharing</label>
+      <p class="hint">Leaves this window out of screenshots, recordings and screen shares. Some apps on macOS 15 and later may still show it. Test before you rely on it.</p>`);
+    const box = document.getElementById('hideShare');
+    chrome.storage.local.get('hideFromSharing').then(({ hideFromSharing }) => { box.checked = Boolean(hideFromSharing); });
+    box.addEventListener('change', () => chrome.storage.local.set({ hideFromSharing: box.checked }));
+  });
 })();

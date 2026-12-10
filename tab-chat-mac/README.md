@@ -52,6 +52,13 @@ Change those web files once and both the extension and the app get the change.
 - Screenshots need **Screen Recording permission**. The first capture asks for it: System Settings → Privacy & Security → Screen & System Audio Recording → Tab Chat.
 - ⌥⇧S is a global hot key. While the app runs, Chrome doesn't get ⌥⇧S, so the extension's shortcut won't fire. Quit the app, or change the extension's shortcut at `chrome://extensions/shortcuts`.
 
+## Hide from screen sharing
+
+- Open ⚙ Settings → **🙈 Hide from screen sharing**. It works right away, with no Save. It is off by default and saved between launches (storage key `hideFromSharing`).
+- The switch exists only in the Mac app. `chrome-shim.js` adds it to the Settings panel, so the shared `panel.html` is unchanged.
+- When on, the panel sets `sharingType = .none`, so macOS leaves it out of screenshots, recordings and screen shares.
+- **Not reliable on macOS 15+.** Apps that capture with ScreenCaptureKit may still show the panel. Test it with your meeting app before you rely on it.
+
 ## Where things are saved
 
 | What | Where |
@@ -79,12 +86,13 @@ After each rebuild, macOS asks once for your login password to let Tab Chat read
 TABCHAT_SELFTEST=1 "build/Tab Chat.app/Contents/MacOS/TabChat"
 ```
 
-It loads the panel, then checks storage, Keychain, clipboard, and that both APIs answer the page (a fake key gives `401`, which proves CORS is fine). It also checks the line joining, `cleanText()`, the current "tab", one real read and one real capture of the app in front, the ⌥⇧S registration, and the crop math. It uses its own Keychain entry, so it never reads your saved key and never causes a password prompt. It prints JSON and quits.
+It loads the panel, then checks storage, Keychain, clipboard, and that both APIs answer the page (a fake key gives `401`, which proves CORS is fine). It also checks the line joining, `cleanText()`, the current "tab", one real read and one real capture of the app in front, the ⌥⇧S registration, the crop math, and the Hide from screen sharing switch. It uses its own Keychain entry, so it never reads your saved key and never causes a password prompt. It prints JSON and quits.
 
 Expected, with both permissions on (without them, `read` and `capture` are errors that ask for the permission):
 ```
 {"swiftLines":"ok","hotkey":true,"keychain":"ok"}
-{"ui":true,"storageGet":{"selftest":true,"selftestText":"x"},"storageRemoved":{},"anthropic":401,"openrouter":401,"offscreenCanvas":true,"cleanText":"ok","tab":{"title":"…","active":true,"idIsNumber":true},"read":"ok, N chars","otherScript":"rejected: Not available in the Mac app.","crop":"200x100","capture":"ok, data:image/jpeg;base64,","jsErrors":[]}
+{"hiddenFromSharing":true}
+{"ui":true,"storageGet":{"selftest":true,"selftestText":"x"},"storageRemoved":{},"anthropic":401,"openrouter":401,"offscreenCanvas":true,"cleanText":"ok","tab":{"title":"…","active":true,"idIsNumber":true},"read":"ok, N chars","otherScript":"rejected: Not available in the Mac app.","crop":"200x100","capture":"ok, data:image/jpeg;base64,","hideSwitch":true,"jsErrors":[]}
 {"clipboard":"tabchat-selftest"}
 ```
 

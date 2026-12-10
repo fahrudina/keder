@@ -21,6 +21,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate {
 
         panel = ChatPanel(webView: makeWebView())
         panel.onClose = { [weak self] in self?.hidePanel() }
+        applyHideFromSharing()
+        // The Settings switch (chrome-shim.js) saves to UserDefaults; apply it right away.
+        NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.applyHideFromSharing()
+        }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = statusItem.button {
@@ -79,6 +84,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate {
             return
         }
         panel.isVisible ? hidePanel() : showPanel()
+    }
+
+    /// Privacy in screen shares: ask macOS to leave the panel out of screenshots and recordings.
+    /// ponytail: macOS 15+ ScreenCaptureKit apps may ignore sharingType; nothing stronger exists in public API.
+    private func applyHideFromSharing() {
+        let hide = UserDefaults.standard.bool(forKey: "storage.hideFromSharing") // Storage's "storage." prefix
+        panel.sharingType = hide ? .none : .readOnly
     }
 
     /// Opening the app again (Finder, Spotlight, `open`) while it runs shows the panel.
