@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Tab Chat",
+  "version": "0.4.0",
+  "description": "Ask AI questions about what's on your screen.",
+  "action": { "default_title": "Open Tab Chat" },
+  "background": { "service_worker": "sw.js" },
+  "side_panel": { "default_path": "panel.html" },
+  "commands": {
+    "capture": { "suggested_key": { "default": "Alt+Shift+S" }, "description": "Attach a screenshot of the tab to Tab Chat" }
+  },
+  "permissions": ["sidePanel", "scripting", "storage"],
+  "host_permissions": ["<all_urls>"],
+  "web_accessible_resources": [
+    { "resources": ["panel.html", "panel.css", "panel.js"], "matches": ["<all_urls>"], "use_dynamic_url": true }
+  ]
+}

@@ -1,0 +1,82 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Tab Chat</title>
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <header class="bar">
+    <div class="page">
+      <span class="dot" aria-hidden="true"></span>
+      <div class="page-text">
+        <div id="page" class="page-title">Current tab</div>
+        <div class="page-sub">Reads the page only when 📄 Read page is on</div>
+      </div>
+    </div>
+    <button id="newchat" class="icon" title="New chat" aria-label="New chat">
+      <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+    <button id="settings" class="icon" title="Settings" aria-label="Settings" aria-expanded="false">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </button>
+  </header>
+
+  <section id="settingsPanel" class="card" hidden>
+    <h2>Settings</h2>
+    <label for="key">API key</label>
+    <div class="row">
+      <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-or-… or sk-ant-…">
+      <button id="togglekey" type="button" class="ghost small">Show</button>
+    </div>
+    <p id="provider" class="hint">Paste an OpenRouter or Anthropic key. It stays in this browser only.</p>
+    <label for="model">Model <span class="muted">(optional)</span></label>
+    <input id="model" spellcheck="false" placeholder="anthropic/claude-opus-5.5">
+    <p class="hint">Leave empty for the default. OpenRouter model IDs are listed on openrouter.ai/models.</p>
+    <div class="actions">
+      <button id="cancel" type="button" class="ghost">Cancel</button>
+      <button id="save" type="button" class="primary">Save</button>
+    </div>
+  </section>
+
+  <main id="log" aria-live="polite"></main>
+
+  <form id="ask" class="composer">
+    <div class="autorow">
+      <label class="switch" title="Answer automatically when a new question appears"><input type="checkbox" id="auto" role="switch"><span class="track" aria-hidden="true"></span>Auto-answer</label>
+      <label class="switch" title="Also send a picture of the screen, for images, photos and PDFs. Uses more tokens."><input type="checkbox" id="shot" role="switch"><span class="track" aria-hidden="true"></span>📷 Screenshot</label>
+      <label class="switch" title="Send the text visible in the tab with each question. Off: only your question and any screenshot are sent."><input type="checkbox" id="readpage" role="switch"><span class="track" aria-hidden="true"></span>📄 Read page</label>
+      <label class="switch" title="Explain the question and give clues, without giving the answer"><input type="checkbox" id="clue" role="switch"><span class="track" aria-hidden="true"></span>💡 Clue only</label>
+      <span id="autoStatus" class="hint" aria-live="polite"></span>
+    </div>
+    <div id="attach" class="attach" hidden>
+      <img id="attachImg" alt="Screenshot to send with your next question">
+      <button id="attachRemove" type="button" class="icon" title="Remove screenshot" aria-label="Remove screenshot">×</button>
+    </div>
+    <div class="box">
+      <textarea id="q" rows="1" placeholder="Ask about this page…" aria-label="Your question"></textarea>
+      <button id="send" class="send" aria-label="Send" disabled>
+        <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </button>
+    </div>
+    <div class="hint center">Enter to send · Shift+Enter for a new line · ⌥⇧S or paste a screenshot to send it</div>
+  </form>
+
+  <template id="empty">
+    <div class="empty">
+      <div class="empty-icon" aria-hidden="true">💬</div>
+      <h1>Ask about this page</h1>
+      <p>Turn on 📄 Read page to send what's visible in the tab with each question, or capture part of the screen with ⌥⇧S. The suggestions below always read the page.</p>
+      <div class="chips">
+        <button type="button" class="chip">Summarize what's on screen</button>
+        <button type="button" class="chip">Explain this in simple words</button>
+        <button type="button" class="chip" data-fast>⚡ Answer the question on screen without explanation</button>
+        <button type="button" class="chip">Answer the question on screen and explain why</button>
+        <button type="button" class="chip">Translate this to English</button>
+      </div>
+    </div>
+  </template>
+
+  <script src="panel.js"></script>
+</body>
+</html>
