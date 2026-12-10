@@ -64,8 +64,8 @@ User asks a question
   │
   ├─ readTab(false)
   │    ├─ executeScript(visibleText, allFrames: true) → visible text of each frame
-  │    └─ executeScript(main frame)                   → title, URL
-  │    page = { title, url, text }
+  │    ├─ cleanText(text, tab.title)                  → drop timer and title lines
+  │    page = { title: tab.title, url: tab.url, text }
   │
   ├─ messages.push({ role: 'user', content: question })
   │
@@ -168,7 +168,7 @@ The **Auto-answer** switch (`#auto`) starts `setInterval(poll, 2000)` in the pan
 `poll()`:
 
 1. Skips if a request is running (`busy`), and stays silent on tabs that can't be read.
-2. Calls `grabScreen()` and reduces the text to its **significant lines**: lines of 3 or more words, with digits replaced by `#`. Masking digits makes question numbers count as unchanged. Countdown timers never get this far: `visibleText()` drops `role="timer"` elements and text nodes that are a clock (`00:45`, `1:02:33`) with at most 3 other words ("Sisa waktu 00:45"), so they aren't sent to the model either. After the walk, whole lines are filtered too, which catches timers split across elements ("Time remaining: 0 h : 12 m : 30 s", "1h 2m 3s"): a line with a colon, a time unit after a digit, or a timer word, that is empty once timer words, units, digits and separators are removed, is dropped. A bare number ("12") stays, since it may be an answer option. Lines that repeat the tab title (the whole title, or a part of it at least 8 characters long) are dropped as well.
+2. Calls `grabScreen()` and reduces the text to its **significant lines**: lines of 3 or more words, with digits replaced by `#`. Masking digits makes question numbers count as unchanged. Countdown timers never get this far: `visibleText()` drops `role="timer"` elements and text nodes that are a clock (`00:45`, `1:02:33`) with at most 3 other words ("Sisa waktu 00:45"), so they aren't sent to the model either. Then `grabScreen()` runs `cleanText()` on the whole text, which filters whole lines. It's a separate function, shared with the macOS app, and which catches timers split across elements ("Time remaining: 0 h : 12 m : 30 s", "1h 2m 3s"): a line with a colon, a time unit after a digit, or a timer word, that is empty once timer words, units, digits and separators are removed, is dropped. A bare number ("12") stays, since it may be an answer option. Lines that repeat the tab title (from the tab object; the whole title, or a part of it at least 8 characters long) are dropped as well.
 3. Treats the screen as **new** if it has at least 2 significant lines that weren't on the last answered screen. Question 3 that shares a reading passage with question 2 still counts as new, because its question and options lines change.
 4. **Waits for one more poll** with the same significant lines before answering, so a page that is still loading or animating isn't answered half-drawn.
 5. Calls `ask(AUTO_PROMPT, fast = true, label)`. The prompt asks for an answer without explanation, or exactly `NO_QUESTION` when there's nothing to answer. A `NO_QUESTION` reply is removed from the UI and from `messages`.
